@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meus Álbuns</title>
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--fg:#1d1b19;--mut:#6d675f;--line:#e2dcd2;--acc:#b4451f;--accfg:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#141312;--card:#1e1c1a;--fg:#f0ebe3;--mut:#a39b90;--line:#35312c;--acc:#f08a5d;--accfg:#1d1b19}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+header,main{max-width:1100px;margin:auto;padding:0 16px}
+header{padding-top:16px}
+h1{margin:0 0 10px;font-size:1.6rem}
+h2{font-size:1rem;margin:0 0 10px}
+nav,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 11px}
+button{cursor:pointer}
+button.p,nav button.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+input,textarea,select{min-width:0}
+section{display:none;padding:16px 0}
+section.on{display:block}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.alb{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;text-align:left;padding:0;display:flex;flex-direction:column;align-items:stretch}
+.cv{aspect-ratio:1;background:var(--line);position:relative;display:flex;align-items:center;justify-content:center;font-size:2.5rem;width:100%}
+.cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.alb div.t{padding:8px}
+.mut{color:var(--mut);font-size:.85rem}
+.kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.kpis b{display:block;font-size:1.45rem;overflow-wrap:anywhere}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+.bar{display:grid;grid-template-columns:minmax(70px,38%) 1fr auto;gap:8px;align-items:center;margin:4px 0;font-size:.85rem}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--acc);min-width:2px}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);grid-auto-columns:11px;gap:3px;overflow-x:auto;padding-bottom:6px}
+.heat i{border-radius:2px;background:var(--line)}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:14px;width:min(640px,96vw);max-height:92vh;padding:16px}
+dialog::backdrop{background:#0009}
+.form{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:.82rem;color:var(--mut)}
+.form label>*{color:var(--fg);font-size:15px}
+.wide{grid-column:1/-1}
+@media(max-width:520px){.form{grid-template-columns:1fr}}
+.res{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-top:6px}
+.res img{width:52px;height:52px;border-radius:5px;object-fit:cover;background:var(--line);flex:none}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;z-index:9;max-width:92vw}
+</style>
+</head>
+<body>
+<header>
+<h1>💿 Meus Álbuns</h1>
+<nav>
+<button data-tab="col" class="on">Coleção</button>
+<button data-tab="est">Estatísticas</button>
+<button data-tab="dad">Dados</button>
+<button class="p" id="novo">+ Álbum</button>
+</nav>
+</header>
+<main>
+<section id="col" class="on">
+<div class="row">
+<input id="q" placeholder="Buscar álbum, artista, gênero, tag…" style="flex:1 1 220px">
+<select id="ord">
+<option value="rec">Escutados recentemente</option><option value="nota">Maior nota</option><option value="art">Artista</option><option value="tit">Título</option><option value="ano">Ano de lançamento</option><option value="vez">Mais escutados</option>
+</select>
+<select id="filtro"><option value="">Todos</option><option value="fav">Favoritos</option><option value="quero">Quero ouvir</option><option value="inc">Metadados incompletos</option></select>
+</div>
+<p class="mut" id="conta"></p>
+<div class="grid" id="lista"></div>
+</section>
+<section id="est">
+<label>Período das escutas: <select id="periodo"></select></label>
+<div id="stats"></div>
+</section>
+<section id="dad">
+<div class="cards">
+<div class="card"><h2>Sincronizar entre aparelhos</h2><p class="mut">Cole um token do GitHub com permissão apenas “gist”. Faça isso uma vez em cada aparelho.</p><input id="token" type="password" autocomplete="off" placeholder="Token do GitHub" style="width:100%"><div class="row" style="margin-top:8px"><button class="p" id="conectar">Conectar</button><button id="sync">Sincronizar agora</button><button id="sair">Desconectar</button></div><p class="mut" id="estado"></p></div>
+<div class="card"><h2>Exportar</h2><p class="mut">JSON é o backup completo. CSV abre no Excel e no Google Planilhas.</p><div class="row"><button class="p" id="expj">Baixar JSON</button><button id="expc">Baixar CSV</button></div><p class="mut" id="bkp"></p></div>
+<div class="card"><h2>Importar</h2><p class="mut">JSON deste site ou CSV (inclusive o do RateYourMusic). Colunas aceitas: artista, album, ano, data, nota, generos.</p><input type="file" id="arq" accept=".json,.csv,.txt" style="max-width:100%"><p><label><input type="checkbox" id="subst"> Substituir tudo (em vez de juntar)</label></p></div>
+<div class="card"><h2>Adicionar em lote</h2><p class="mut">Um por linha: Artista - Álbum</p><textarea id="lote" rows="5" style="width:100%"></textarea><button id="addlote">Adicionar</button></div>
+<div class="card"><h2>Completar metadados</h2><p class="mut">Procura os álbuns incompletos e preenche só os campos vazios, sem mexer no que você corrigiu. Só aceita resultado com artista e título iguais.</p><div class="row"><button id="completar">Completar agora</button><button id="parar">Parar</button></div><p class="mut" id="prog"></p></div>
+</div>
+</section>
+</main>
+
+<dialog id="dlg">
+<div class="row" style="justify-content:space-between"><h2 id="dtit"></h2><button id="fechar" aria-label="Fechar">✕</button></div>
+<div class="card">
+<div class="row"><input id="busca" placeholder="Artista e/ou álbum" style="flex:1"><button id="bbtn" class="p">Buscar metadados</button></div>
+<div id="result"></div>
+</div>
+<form id="f" class="form" style="margin-top:12px">
+<label>Título*<input name="titulo" required></label>
+<label>Artista*<input name="artista" required></label>
+<label>Lançamento (AAAA ou AAAA-MM-DD)<input name="lancamento" pattern="\d{4}(-\d{2}(-\d{2})?)?"></label>
+<label>Tipo<select name="tipo"><option>Álbum</option><option>EP</option><option>Single</option><option>Compilação</option><option>Ao vivo</option><option>Trilha sonora</option><option>Mixtape</option></select></label>
+<label>Gêneros (separados por vírgula)<input name="generos"></label>
+<label>País do artista<input name="pais"></label>
+<label>Gravadora<input name="gravadora"></label>
+<label>Duração (minutos)<input name="minutos" type="number" min="0" step="0.01"></label>
+<label class="wide">URL da capa<input name="capa" type="url"></label>
+<label class="wide">Faixas (uma por linha, tempo opcional: Nome | 3:45)<textarea name="faixas" rows="4"></textarea></label>
+<label>Sua nota<select name="nota"></select></label>
+<label>Onde/como ouviu<input name="formato" placeholder="Spotify, vinil, CD…"></label>
+<label>Faixa favorita<input name="favfaixa"></label>
+<label>Tags (vírgula)<input name="tags"></label>
+<label class="wide">Datas das escutas (AAAA-MM-DD, uma por linha; "?" se não lembra)<textarea name="escutas" rows="3"></textarea></label>
+<label class="wide">Anotações<textarea name="notas" rows="3"></textarea></label>
+<label><span><input type="checkbox" name="favorito"> Favorito</span></label>
+<div class="row wide"><button class="p">Salvar</button><button type="button" id="hoje">+ Escutei hoje</button><button type="button" id="apagar">Apagar</button></div>
+</form>
+</dialog>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), F=$("#f").elements;
+let albuns=[], atual=null, meta={};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim()||String(s??"").trim().toLowerCase();
+const chave=a=>norm(a.artista)+"|"+norm(a.titulo);
+const lista=s=>Array.isArray(s)?s:String(s??"").split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const dia=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const br=d=>d?d.split("-").reverse().join("/"):"?";
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e.t);e.t=setTimeout(()=>e.style.display="none",4000)}
+
+function limpar(a){
+  const faixas=(Array.isArray(a.faixas)?a.faixas:[]).map(f=>({t:String(f.t??""),s:+f.s||0}));
+  return {id:String(a.id||uid()),titulo:String(a.titulo??"").trim(),artista:String(a.artista??"").trim(),
+    lancamento:String(a.lancamento??""),tipo:a.tipo||"Álbum",generos:lista(a.generos),pais:a.pais||"",gravadora:a.gravadora||"",
+    minutos:+a.minutos||0,capa:/^https?:\/\//.test(a.capa)?a.capa:"",faixas,nota:Math.min(5,Math.max(0,+a.nota||0)),
+    formato:a.formato||"",favfaixa:a.favfaixa||"",tags:lista(a.tags),escutas:(Array.isArray(a.escutas)?a.escutas:[]).map(String),
+    notas:a.notas||"",favorito:!!a.favorito,criado:a.criado||dia(),mod:+a.mod||0};
+}
+
+/* ---------- armazenamento ---------- */
+let db=null;
+function abrir(){return new Promise(ok=>{try{const r=indexedDB.open("meus-albuns",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch{ok(null)}})}
+async function carregar(){
+  db=await abrir();let d=null;
+  if(db)d=await new Promise(ok=>{const r=db.transaction("kv").objectStore("kv").get("dados");r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});
+  else try{d=JSON.parse(localStorage.getItem("meus-albuns"))}catch{}
+  albuns=(d?.albuns||[]).map(limpar);meta=d?.meta||{};
+  navigator.storage?.persist?.();
+}
+function salvar(){gravar();agendar()}
+function gravar(){
+  const d={albuns,meta};
+  const falhou=()=>toast("⚠️ Não consegui salvar neste navegador. Exporte o JSON agora.");
+  try{
+    if(db){const t=db.transaction("kv","readwrite");t.objectStore("kv").put(d,"dados");t.onerror=t.onabort=falhou}
+    else localStorage.setItem("meus-albuns",JSON.stringify(d));
+  }catch{falhou()}
+}
+function tudo(){salvar();render()}
+
+/* ---------- coleção ---------- */
+const ultima=a=>a.escutas.filter(d=>d!=="?").sort().pop()||"";
+const estrelas=n=>n?"★".repeat(Math.floor(n))+(n%1?"½":""):"";
+const incompleto=a=>!a.capa||!a.lancamento||!a.generos.length||!a.minutos;
+const capa=a=>`<div class="cv">💿${a.capa?`<img src="${esc(a.capa)}" loading="lazy" alt="" onerror="this.remove()">`:""}</div>`;
+function render(){
+  const q=norm($("#q").value), fl=$("#filtro").value, o=$("#ord").value;
+  let l=albuns.filter(a=>(!q||norm([a.titulo,a.artista,a.generos,a.tags,a.gravadora,a.pais,a.lancamento,a.notas].join(" ")).includes(q))&&
+    (!fl||(fl==="fav"&&a.favorito)||(fl==="quero"&&!a.escutas.length)||(fl==="inc"&&incompleto(a))));
+  const s=(x,y)=>String(x).localeCompare(String(y),"pt-BR");
+  l.sort({rec:(a,b)=>s(ultima(b),ultima(a)),nota:(a,b)=>b.nota-a.nota,art:(a,b)=>s(a.artista,b.artista)||s(a.lancamento,b.lancamento),tit:(a,b)=>s(a.titulo,b.titulo),ano:(a,b)=>s(b.lancamento,a.lancamento),vez:(a,b)=>b.escutas.length-a.escutas.length}[o]);
+  $("#conta").textContent=albuns.length?`${l.length} de ${albuns.length} álbuns`:"Nenhum álbum ainda. Toque em “+ Álbum” ou importe seus dados na aba Dados.";
+  $("#lista").innerHTML=l.map(a=>`<button class="alb" data-id="${esc(a.id)}">${capa(a)}<div class="t"><strong>${a.favorito?"♥ ":""}${esc(a.titulo)}</strong><div class="mut">${esc(a.artista)} · ${esc(a.lancamento.slice(0,4))}</div><div>${estrelas(a.nota)}</div><div class="mut">${a.escutas.length?a.escutas.length+"× · "+br(ultima(a)):"quero ouvir"}</div></div></button>`).join("");
+  $("#bkp").textContent=meta.backup?"Último backup JSON: "+br(meta.backup):albuns.length?"Você ainda não fez backup.":"";
+  if($("#est").classList.contains("on"))estatisticas();
+}
+
+/* ---------- estatísticas ---------- */
+function conta(pares){const m=new Map();for(const[k,v]of pares)if(k!==""&&k!=null){const n=norm(k),e=m.get(n)||[k,0,0];e[1]+=v;e[2]++;m.set(n,e)}return[...m.values()]}
+const topo=(p,n=10)=>conta(p).sort((a,b)=>b[1]-a[1]).slice(0,n);
+const medias=(p,min=1)=>conta(p).filter(e=>e[2]>=min).map(e=>[e[0],e[1]/e[2]]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+function barras(titulo,d,fmt=v=>+v.toFixed(1)){
+  if(!d.length)return"";const max=Math.max(...d.map(x=>x[1]),1);
+  return`<div class="card"><h2>${titulo}</h2>${d.map(([k,v])=>`<div class="bar"><span title="${esc(k)}">${esc(k)}</span><span><i style="width:${v/max*100}%"></i></span><span>${fmt(v)}</span></div>`).join("")}</div>`;
+}
+const media=v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:0;
+const prox=d=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+1);return dia(x)};
+function sequencias(dias){
+  let melhor=0,s=0,ant="";
+  for(const d of dias){s=ant&&prox(ant)===d?s+1:1;melhor=Math.max(melhor,s);ant=d}
+  return[melhor,ant&&(ant===dia()||prox(ant)===dia())?s:0];
+}
+function estatisticas(){
+  const datas=albuns.flatMap(a=>a.escutas.filter(d=>d!=="?"));
+  const anos=[...new Set(datas.map(d=>d.slice(0,4)))].sort().reverse(), sel=$("#periodo"), p=anos.includes(sel.value)?sel.value:"";
+  sel.innerHTML=`<option value="">Tudo</option>`+anos.map(a=>`<option>${esc(a)}</option>`).join("");sel.value=p;
+  const L=albuns.map(a=>({a,e:a.escutas.filter(d=>!p||d.startsWith(p))})).filter(x=>x.e.length);
+  if(!L.length){$("#stats").innerHTML="<p class='mut'>Registre ao menos uma escuta para ver as estatísticas.</p>";return}
+  const A=L.map(x=>x.a), E=L.flatMap(x=>x.e.map(d=>({a:x.a,d}))), D=E.filter(x=>x.d!=="?"), dias=[...new Set(D.map(x=>x.d))].sort();
+  const min=E.reduce((s,x)=>s+x.a.minutos,0), N=A.filter(a=>a.nota), ano=a=>+a.lancamento.slice(0,4)||0, comAno=A.filter(ano), comDur=A.filter(a=>a.minutos);
+  const uniq=v=>new Set(v.filter(Boolean).map(norm)).size;
+  const [rec,at]=sequencias([...new Set(datas)].sort());
+  const ord=[...N].sort((a,b)=>a.nota-b.nota), mediana=ord.length?(ord[(ord.length-1)>>1].nota+ord[ord.length>>1].nota)/2:0;
+  const nome=a=>a?`${a.titulo} – ${a.artista}`:"–";
+  const ext=(v,f)=>[...v].sort((a,b)=>f(a)-f(b));
+  const dur=ext(comDur,a=>a.minutos), idade=ext(comAno,ano);
+  const novos=albuns.filter(a=>{const pr=a.escutas.filter(d=>d!=="?").sort()[0];return pr&&(!p||pr.startsWith(p))}).length;
+  const k=[["Álbuns ouvidos",A.length],["Escutas",E.length],["Reescutas",E.length-A.length],["Descobertas com data",novos],["Horas de música",(min/60).toFixed(1)],["Dias de música",(min/1440).toFixed(1)],
+    ["Faixas ouvidas",E.reduce((s,x)=>s+x.a.faixas.length,0)],["Artistas",uniq(A.map(a=>a.artista))],["Gêneros",uniq(A.flatMap(a=>a.generos))],["Países",uniq(A.map(a=>a.pais))],["Gravadoras",uniq(A.map(a=>a.gravadora))],
+    ["Nota média",N.length?media(N.map(a=>a.nota)).toFixed(2):"–"],["Nota mediana",mediana||"–"],["Favoritos",A.filter(a=>a.favorito).length],["Notas 5★",A.filter(a=>a.nota===5).length],
+    ["Duração média",comDur.length?Math.round(media(comDur.map(a=>a.minutos)))+" min":"–"],["Ano médio",comAno.length?Math.round(media(comAno.map(ano))):"–"],
+    ["Dias com escuta",dias.length],["Escutas por dia ativo",dias.length?(D.length/dias.length).toFixed(2):"–"],["Sequência recorde",rec+" dias"],["Sequência atual",at+" dias"],["Na fila (quero ouvir)",albuns.filter(a=>!a.escutas.length).length]];
+  const destaques=[["Mais longo",nome(dur.at(-1))],["Mais curto",nome(dur[0])],["Lançamento mais antigo",nome(idade[0])],["Lançamento mais novo",nome(idade.at(-1))],["Mais escutado",nome(ext(L,x=>x.e.length).at(-1).a)],["Melhor nota",nome(ord.at(-1))],["Pior nota",nome(ord[0])],["Primeira escuta",dias.length?br(dias[0]):"–"],["Última escuta",dias.length?br(dias.at(-1)):"–"]];
+
+  const meses=topo(D.map(x=>[x.d.slice(0,7),1]),999).sort((a,b)=>a[0].localeCompare(b[0]));
+  let ac=0;const acum=meses.map(([m,v])=>[m,ac+=v]);
+  const semana=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"].map((n,i)=>[n,D.filter(x=>new Date(x.d+"T12:00").getDay()===i).length]);
+  const nomesMes="Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ").map((n,i)=>[n,D.filter(x=>+x.d.slice(5,7)===i+1).length]);
+  const dec=a=>ano(a)?Math.floor(ano(a)/10)*10+"s":"";
+  const cron=d=>d.sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+  const faixa=(v,cortes)=>cortes.find(c=>v<=c[0])[1];
+  const g=(f)=>N.flatMap(a=>f(a).map(k=>[k,a.nota]));
+
+  const anoHeat=p||(anos[0]??""); let heat="";
+  if(anoHeat){
+    const m=new Map(conta(D.filter(x=>x.d.startsWith(anoHeat)).map(x=>[x.d,1])).map(e=>[norm(e[0]),e[1]]));
+    const ini=new Date(+anoHeat,0,1,12);let cel="<i style='visibility:hidden'></i>".repeat(ini.getDay());
+    for(let d=ini;d.getFullYear()==anoHeat;d.setDate(d.getDate()+1)){const s=dia(d),n=m.get(norm(s))||0;cel+=`<i title="${br(s)}: ${n}" ${n?`style="background:var(--acc);opacity:${Math.min(1,.35+n*.22)}"`:""}></i>`}
+    heat=`<div class="card" style="margin-bottom:12px"><h2>Calendário de ${esc(anoHeat)}</h2><div class="heat">${cel}</div></div>`;
+  }
+  $("#stats").innerHTML=`<div class="kpis">${k.map(([n,v])=>`<div class="card"><b>${v}</b><span class="mut">${n}</span></div>`).join("")}</div>${heat}<div class="cards">`+
+  `<div class="card"><h2>Destaques</h2>${destaques.map(([n,v])=>`<p style="margin:5px 0"><span class="mut">${n}:</span> ${esc(v)}</p>`).join("")}</div>`+
+  barras("Escutas por mês",meses.slice(-24))+barras("Total acumulado",acum.slice(-24))+barras("Escutas por ano",cron(topo(D.map(x=>[x.d.slice(0,4),1]),99)))+
+  barras("Meses do ano",nomesMes)+barras("Dias da semana",semana)+
+  barras("Artistas mais escutados",topo(E.map(x=>[x.a.artista,1]),15))+barras("Artistas com mais álbuns",topo(A.map(a=>[a.artista,1])))+barras("Horas por artista",topo(E.map(x=>[x.a.artista,x.a.minutos/60])).filter(x=>x[1]))+
+  barras("Álbuns mais escutados",topo(E.map(x=>[nome(x.a),1])))+
+  barras("Gêneros (escutas)",topo(E.flatMap(x=>x.a.generos.map(g=>[g,1])),15))+barras("Países",topo(A.map(a=>[a.pais,1])))+barras("Gravadoras",topo(A.map(a=>[a.gravadora,1])))+
+  barras("Década de lançamento",cron(topo(A.map(a=>[dec(a),1]),30)))+barras("Ano de lançamento (top 15)",topo(A.map(a=>[ano(a)||"",1]),15))+
+  barras("Idade do álbum ao ouvir",cron(topo(D.filter(x=>ano(x.a)).map(x=>[faixa(+x.d.slice(0,4)-ano(x.a),[[0,"1. Mesmo ano"],[5,"2. 1–5 anos"],[10,"3. 6–10 anos"],[25,"4. 11–25 anos"],[1e4,"5. 26+ anos"]]),1]),9)))+
+  barras("Distribuição de notas",[.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n=>[n+"★",A.filter(a=>a.nota===n).length]))+
+  barras("Nota média por artista (2+ álbuns)",medias(g(a=>[a.artista]),2))+barras("Nota média por gênero (2+)",medias(g(a=>a.generos),2))+barras("Nota média por década",cron(medias(g(a=>[dec(a)]))))+barras("Nota média por país (2+)",medias(g(a=>[a.pais]),2))+
+  barras("Duração dos álbuns",cron(topo(comDur.map(a=>[faixa(a.minutos,[[30,"1. até 30 min"],[45,"2. 30–45 min"],[60,"3. 45–60 min"],[80,"4. 60–80 min"],[1e9,"5. 80+ min"]]),1]),9)))+
+  barras("Tipo",topo(A.map(a=>[a.tipo,1])))+barras("Onde/como ouviu",topo(A.map(a=>[a.formato,1])))+barras("Tags",topo(A.flatMap(a=>a.tags.map(t=>[t,1])),15))+`</div>`;
+}
+
+/* ---------- metadados: iTunes + MusicBrainz ---------- */
+let jn=0;
+function jsonp(url){return new Promise((ok,no)=>{
+  const cb="_cb"+(++jn),s=document.createElement("script");
+  const fim=()=>{clearTimeout(t);s.remove();window[cb]=()=>{}};
+  const t=setTimeout(()=>{fim();no(Error("tempo esgotado"))},10000);
+  window[cb]=d=>{fim();ok(d)};s.onerror=()=>{fim();no(Error("falha de rede"))};
+  s.src=url+"&callback="+cb;document.head.append(s)})}
+let fila=Promise.resolve(), ult=0;
+function mb(caminho){ /* MusicBrainz pede no máximo 1 requisição por segundo */
+  const r=fila.then(async()=>{await new Promise(ok=>setTimeout(ok,Math.max(0,ult+1100-Date.now())));ult=Date.now();
+    const x=await fetch("https://musicbrainz.org/ws/2/"+caminho+(caminho.includes("?")?"&":"?")+"fmt=json");
+    if(!x.ok)throw Error("MusicBrainz "+x.status);return x.json()});
+  fila=r.catch(()=>{});return r;
+}
+const semSufixo=t=>t.replace(/ - (EP|Single)$/,"");
+const credito=c=>(c||[]).map(x=>x.name+(x.joinphrase||"")).join("");
+const capaMB=id=>`https://coverartarchive.org/release-group/${id}/front-500`;
+async function buscar(q){
+  const [it,m]=await Promise.allSettled([
+    jsonp(`https://itunes.apple.com/search?entity=album&country=BR&limit=8&term=${encodeURIComponent(q)}`),
+    mb(`release-group?limit=8&query=${encodeURIComponent(q.replace(/[+\-!(){}\[\]^"~*?:\\\/&|]/g," "))}`)]);
+  if(it.status==="rejected"&&m.status==="rejected")throw Error("Sem resposta das duas bases. Verifique a conexão.");
+  const r=[];
+  for(const x of it.value?.results||[])r.push({fonte:"iTunes",id:x.collectionId,titulo:semSufixo(x.collectionName),artista:x.artistName,lancamento:(x.releaseDate||"").slice(0,10),capa:(x.artworkUrl100||"").replace("100x100","600x600"),generos:[x.primaryGenreName].filter(Boolean),tipo:/ - EP$/.test(x.collectionName)?"EP":/ - Single$/.test(x.collectionName)?"Single":"Álbum"});
+  const tipos={Compilation:"Compilação",Live:"Ao vivo",Soundtrack:"Trilha sonora","Mixtape/Street":"Mixtape"};
+  for(const x of m.value?.["release-groups"]||[])r.push({fonte:"MusicBrainz",id:x.id,titulo:x.title,artista:credito(x["artist-credit"]),lancamento:x["first-release-date"]||"",capa:capaMB(x.id),generos:[],tipo:tipos[x["secondary-types"]?.[0]]||({EP:"EP",Single:"Single"}[x["primary-type"]]||"Álbum")});
+  return r;
+}
+const mesmo=(a,b)=>norm(a.artista)===norm(b.artista)&&norm(a.titulo)===norm(b.titulo);
+async function detalhar(r){
+  const d={titulo:r.titulo,artista:r.artista,lancamento:r.lancamento,capa:r.capa,generos:r.generos,tipo:r.tipo};
+  let rg=r.fonte==="MusicBrainz"?r.id:null;
+  if(r.fonte==="iTunes")try{
+    const x=await jsonp(`https://itunes.apple.com/lookup?entity=song&country=BR&limit=200&id=${encodeURIComponent(r.id)}`);
+    d.faixas=x.results.filter(t=>t.wrapperType==="track").sort((a,b)=>a.discNumber-b.discNumber||a.trackNumber-b.trackNumber).map(t=>({t:t.trackName,s:Math.round((t.trackTimeMillis||0)/1000)}));
+  }catch{}
+  try{
+    if(!rg){const s=await mb(`release-group?limit=10&query=${encodeURIComponent(`releasegroup:"${r.titulo.replace(/["\\]/g," ")}" AND artist:"${r.artista.replace(/["\\]/g," ")}"`)}`);
+      rg=s["release-groups"].find(x=>mesmo(r,{titulo:x.title,artista:credito(x["artist-credit"])}))?.id}
+    if(rg){
+      const g=await mb(`release-group/${rg}?inc=genres+artist-credits`);
+      if(g["first-release-date"])d.lancamento=g["first-release-date"]; /* data original, não a da reedição */
+      const gs=(g.genres||[]).sort((a,b)=>b.count-a.count).slice(0,4).map(x=>x.name);if(gs.length)d.generos=gs;
+      const rel=(await mb(`release?release-group=${rg}&inc=recordings+labels&limit=25`)).releases||[];
+      rel.sort((a,b)=>(a.date||"9").localeCompare(b.date||"9"));
+      d.gravadora=rel.flatMap(x=>x["label-info"]||[]).find(x=>x.label)?.label.name||"";
+      if(!d.faixas?.length)d.faixas=(rel.find(x=>x.media?.[0]?.tracks)?.media||[]).flatMap(m=>m.tracks||[]).map(t=>({t:t.title,s:Math.round((t.length||0)/1000)}));
+      const art=g["artist-credit"]?.[0]?.artist?.id;
+      if(art){const a=await mb(`artist/${art}`);const c=a.country;d.pais=c&&c[0]!=="X"?new Intl.DisplayNames(["pt-BR"],{type:"region"}).of(c):""}
+    }
+  }catch(e){console.warn(e)}
+  const f=d.faixas||[];
+  d.minutos=f.length&&f.every(x=>x.s)?+(f.reduce((s,x)=>s+x.s,0)/60).toFixed(2):0;
+  return d;
+}
+
+/* ---------- formulário ---------- */
+F.nota.innerHTML='<option value="0">Sem nota</option>'+[10,9,8,7,6,5,4,3,2,1].map(n=>`<option value="${n/2}">${n/2} ★</option>`).join("");
+const tempo=s=>s?` | ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`:"";
+function preencher(a,campos){
+  for(const k of campos){const v=a[k];if(v===undefined)continue;
+    if(k==="faixas")F.faixas.value=v.map(f=>f.t+tempo(f.s)).join("\n");
+    else if(k==="escutas")F.escutas.value=v.join("\n");
+    else if(k==="favorito")F.favorito.checked=v;
+    else if(k==="minutos")F.minutos.value=v||"";
+    else if(k==="tipo"){if(![...F.tipo.options].some(o=>o.value===v))F.tipo.add(new Option(v));F.tipo.value=v}
+    else F[k].value=Array.isArray(v)?v.join(", "):v}
+}
+const CAMPOS="titulo artista lancamento tipo generos pais gravadora minutos capa faixas nota formato favfaixa tags escutas notas favorito".split(" ");
+let sessao=0;
+function editar(a){
+  sessao++;atual=a;$("#f").reset();$("#result").innerHTML="";
+  $("#dtit").textContent=a?"Editar álbum":"Novo álbum";
+  $("#busca").value=a?`${a.artista} ${a.titulo}`:"";
+  preencher(a||{escutas:[dia()]},a?CAMPOS:["escutas"]);
+  $("#apagar").hidden=!a;$("#dlg").showModal();
+}
+async function procurar(){
+  const q=$("#busca").value.trim();if(!q)return;const s=sessao,box=$("#result");box.textContent="Buscando…";
+  try{
+    const r=await buscar(q);if(s!==sessao)return;box.innerHTML=r.length?"":"Nada encontrado. Preencha à mão.";
+    for(const x of r){const b=document.createElement("button");b.type="button";b.className="res";
+      b.innerHTML=`<img src="${esc(x.capa)}" alt="" onerror="this.style.visibility='hidden'"><span><strong>${esc(x.titulo)}</strong><br><span class="mut">${esc(x.artista)} · ${esc(x.lancamento.slice(0,4))} · ${esc(x.tipo)} · ${x.fonte}</span></span>`;
+      b.onclick=async()=>{box.textContent="Carregando detalhes…";const d=await detalhar(x);if(s!==sessao)return;
+        preencher(d,Object.keys(d).filter(k=>Array.isArray(d[k])?d[k].length:d[k]));box.textContent="Preenchido. Confira, corrija o que precisar e salve."};
+      box.append(b)}
+  }catch(e){if(s===sessao)box.textContent=e.message}
+}
+$("#bbtn").onclick=procurar;
+$("#busca").onkeydown=e=>{if(e.key==="Enter")procurar()};
+$("#f").onsubmit=e=>{
+  e.preventDefault();
+  const o={...(atual||{})};for(const k of CAMPOS)o[k]=F[k].value;
+  o.favorito=F.favorito.checked;
+  o.faixas=F.faixas.value.split("\n").filter(l=>l.trim()).map(l=>{const m=l.match(/^(.*?)\s*\|\s*(\d+):(\d{1,2})\s*$/);return m?{t:m[1],s:+m[2]*60+ +m[3]}:{t:l.trim(),s:0}});
+  const linhas=F.escutas.value.split("\n").map(x=>x.trim()).filter(Boolean);
+  o.escutas=linhas.map(data);
+  const ruim=linhas.find((x,i)=>x!=="?"&&o.escutas[i]==="?");
+  if(ruim)return toast("Data inválida: "+ruim);
+  if(!o.minutos&&o.faixas.length&&o.faixas.every(f=>f.s))o.minutos=(o.faixas.reduce((s,f)=>s+f.s,0)/60).toFixed(2);
+  const n=limpar(o);n.mod=Date.now();
+  if(albuns.some(a=>a.id!==n.id&&chave(a)===chave(n))&&!confirm("Já existe um álbum com esse artista e título. Salvar mesmo assim?"))return;
+  const i=albuns.findIndex(a=>a.id===n.id);i<0?albuns.push(n):albuns[i]=n;
+  $("#dlg").close();tudo();
+};
+$("#hoje").onclick=()=>{F.escutas.value=(F.escutas.value.trim()+"\n"+dia()).trim();toast("Data adicionada. Toque em Salvar.")};
+$("#apagar").onclick=()=>{if(confirm("Apagar este álbum?")){marcar(atual.id);albuns=albuns.filter(a=>a.id!==atual.id);$("#dlg").close();tudo()}};
+$("#fechar").onclick=()=>$("#dlg").close();
+$("#dlg").onclose=()=>sessao++;
+
+/* ---------- importar / exportar ---------- */
+function data(s){
+  s=String(s).trim();let m,a,me,d;
+  if(m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))[,a,me,d]=m;
+  else if(m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))[,d,me,a]=m;
+  else return"?";
+  const x=new Date(+a,me-1,+d,12);
+  return x.getMonth()===me-1&&x.getDate()===+d?dia(x):"?";
+}
+function baixar(nome,texto,tipo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nome;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$("#expj").onclick=()=>{meta.backup=dia();tudo();baixar(`meus-albuns-${dia()}.json`,JSON.stringify({app:"meus-albuns",versao:1,albuns},null,1),"application/json")};
+$("#expc").onclick=()=>{
+  const cel=v=>{v=String(v??"");if(/^[=+\-@']/.test(v))v="'"+v;return`"${v.replace(/"/g,'""')}"`};
+  const linhas=albuns.map(a=>CAMPOS.map(k=>cel(k==="faixas"?a.faixas.map(f=>f.t+tempo(f.s)).join("\n"):Array.isArray(a[k])?a[k].join("; "):a[k])).join(","));
+  baixar(`meus-albuns-${dia()}.csv`,"\ufeff"+[CAMPOS.join(","),...linhas].join("\r\n"),"text/csv;charset=utf-8");
+};
+function lerCSV(t){
+  t=t.replace(/^\ufeff/,"");const cab=t.split("\n")[0];
+  const sep=[",",";","\t"].sort((a,b)=>cab.split(b).length-cab.split(a).length)[0];
+  const L=[];let l=[],c="",q=false;
+  for(let i=0;i<t.length;i++){const x=t[i];
+    if(q){if(x==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=x}
+    else if(x==='"'&&!c.trim()){q=true;c=""}
+    else if(x===sep){l.push(c);c=""}
+    else if(x==="\n"){l.push(c);L.push(l);l=[];c=""}
+    else if(x!=="\r")c+=x}
+  if(c||l.length){l.push(c);L.push(l)}
+  return L.filter(l=>l.some(x=>x.trim()));
+}
+function deCSV(t){
+  const [cab,...L]=lerCSV(t);const h=cab.map(x=>norm(x));
+  const rym=h.includes("rym album");
+  const nomes={titulo:["titulo","title","album"],artista:["artista","artist"],lancamento:["lancamento","ano","year","release date"],nota:["nota","rating"],generos:["generos","genero","genre","genres"],escutas:["escutas","data","date"],tipo:["tipo"],pais:["pais","country"],gravadora:["gravadora","label"],minutos:["minutos"],capa:["capa"],faixas:["faixas"],formato:["formato","media type"],favfaixa:["favfaixa"],tags:["tags"],notas:["notas","review"],favorito:["favorito"]};
+  const col={};for(const k in nomes){const i=h.findIndex(x=>nomes[k].includes(x));if(i>=0)col[k]=i}
+  const nf=h.indexOf("first name"),sn=h.indexOf("last name");
+  if(col.titulo===undefined||(col.artista===undefined&&!rym))throw Error("O CSV precisa das colunas de artista e álbum.");
+  const num=v=>+String(v??"").replace(",",".")||0;
+  const dez=rym||L.some(l=>num(l[col.nota])>5);
+  return L.map(l=>{
+    const o={};for(const k in col)o[k]=String(l[col[k]]??"").replace(/^'(?=[=+\-@'])/,"");
+    if(rym)o.artista=[l[nf],l[sn]].filter(Boolean).join(" ");
+    o.nota=num(o.nota)/(dez?2:1);o.minutos=num(o.minutos);
+    o.escutas=(o.escutas||"").split(";").map(x=>x.trim()).filter(Boolean).map(data);
+    if(col.escutas===undefined)o.escutas=["?"]; /* sem coluna de data: ouvido, data desconhecida */
+    o.favorito=/^(true|sim|1)$/i.test(o.favorito);
+    o.faixas=(o.faixas||"").split("\n").filter(Boolean).map(x=>{const m=x.match(/^(.*?)\s*\|\s*(\d+):(\d+)$/);return m?{t:m[1],s:+m[2]*60+ +m[3]}:{t:x,s:0}});
+    return o});
+}
+const vazio=v=>!v||(Array.isArray(v)&&!v.length);
+function juntar(novos){
+  let add=0,upd=0;const porId=new Map(albuns.map(a=>[a.id,a])),porChave=new Map(albuns.map(a=>[chave(a),a]));
+  for(const n of novos.map(limpar).filter(a=>a.titulo&&a.artista)){
+    const v=porId.get(n.id)||porChave.get(chave(n));
+    if(!v){n.mod=Date.now();albuns.push(n);porId.set(n.id,n);porChave.set(chave(n),n);add++;continue}
+    for(const k of CAMPOS)if(k!=="escutas"&&vazio(v[k]))v[k]=n[k];
+    const r=[...v.escutas];for(const d of n.escutas){const i=r.indexOf(d);i<0?v.escutas.push(d):r.splice(i,1)}
+    v.mod=Date.now();upd++}
+  return[add,upd];
+}
+$("#arq").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const t=await f.text();let novos;
+    if(/^\s*\ufeff?\s*[\[{]/.test(t)){const j=JSON.parse(t.replace(/^\ufeff/,""));novos=Array.isArray(j)?j:j.albuns}
+    else novos=deCSV(t);
+    if(!Array.isArray(novos)||!novos.some(a=>a?.titulo&&a?.artista))throw Error("Nenhum álbum encontrado no arquivo.");
+    if($("#subst").checked){if(!confirm(`Apagar os ${albuns.length} álbuns atuais e usar o arquivo?`))return;albuns.forEach(a=>marcar(a.id));albuns=[]}
+    const[a,u]=juntar(novos);tudo();toast(`${a} novos, ${u} juntados com existentes.`);
+  }catch(x){toast("Erro ao importar: "+x.message)}
+  finally{e.target.value=""}
+};
+$("#addlote").onclick=()=>{
+  const linhas=$("#lote").value.split("\n").filter(l=>l.trim()),ruins=[],ok=[];
+  for(const l of linhas){const m=l.match(/^(.+?)\s+[-–—]\s+(.+)$/);m?ok.push({artista:m[1],titulo:m[2].trim(),escutas:["?"]}):ruins.push(l)}
+  const[a,u]=juntar(ok);$("#lote").value=ruins.join("\n");tudo();
+  toast(`${a} adicionados, ${u} já existiam.`+(ruins.length?" Linhas sem “ - ” ficaram na caixa.":""));
+};
+let parar=false;
+$("#parar").onclick=()=>parar=true;
+$("#completar").onclick=async e=>{
+  const b=e.target,l=albuns.filter(incompleto),p=$("#prog");let n=0,i=0;b.disabled=true;parar=false;
+  for(const a of l){
+    if(parar)break;p.textContent=`${++i}/${l.length}: ${a.titulo}`;
+    try{
+      const r=(await buscar(`${a.artista} ${a.titulo}`)).find(x=>mesmo(a,x));
+      if(r){const d=await detalhar(r),alvo=albuns.find(x=>x.id===a.id);
+        if(alvo){for(const k in d)if(vazio(alvo[k]))alvo[k]=d[k];alvo.mod=Date.now();n++;salvar()}}
+    }catch(x){console.warn(x)}
+    await new Promise(ok=>setTimeout(ok,3000)); /* respeita o limite do iTunes */
+  }
+  p.textContent=`${n} de ${l.length} atualizados.`+(n<i?" Os demais você ajusta à mão.":"");b.disabled=false;render();
+};
+
+/* ---------- sincronização (gist secreto do GitHub) ---------- */
+const ARQ="meus-albuns.json";
+let timer,rodando=false,denovo=false;
+const ler=k=>{try{return localStorage.getItem(k)||""}catch{return""}};
+const por=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch{}};
+const marcar=id=>{(meta.apagados||={})[id]=Date.now()};
+const estado=t=>$("#estado").textContent=t;
+function agendar(){if(!ler("gh-token"))return;clearTimeout(timer);estado("Há mudanças para enviar…");timer=setTimeout(sincronizar,1500)}
+async function gh(caminho,metodo="GET",corpo){
+  const r=await fetch("https://api.github.com/"+caminho,{method:metodo,cache:"no-store",headers:{Authorization:"Bearer "+ler("gh-token"),Accept:"application/vnd.github+json"},body:corpo&&JSON.stringify(corpo)});
+  if(!r.ok)throw Object.assign(Error(r.status===401?"token inválido ou vencido":r.status===403?"sem permissão ou limite atingido":"GitHub respondeu "+r.status),{status:r.status});
+  return r.json();
+}
+async function acharGist(){
+  for(let p=1;p<=10;p++){const l=await gh(`gists?per_page=100&page=${p}`);const g=l.find(x=>x.files[ARQ]);if(g)return g.id;if(l.length<100)break}
+  return"";
+}
+/* vence a versão mais recente de cada álbum; exclusões também se propagam */
+function mesclar(remoto,primeira){
+  const ap={...(remoto.apagados||{})};for(const[id,t]of Object.entries(meta.apagados||{}))ap[id]=Math.max(t,ap[id]||0);
+  const m=new Map((remoto.albuns||[]).map(a=>[a.id,limpar(a)])),so=[];
+  for(const a of albuns){const r=m.get(a.id);if(r){if(a.mod>=r.mod)m.set(a.id,a)}else so.push(a)}
+  const vivo=a=>!(ap[a.id]>a.mod);
+  albuns=[...m.values()].filter(vivo);meta.apagados=ap;
+  if(primeira)juntar(so.filter(vivo));else albuns.push(...so.filter(vivo));
+}
+async function sincronizar(){
+  if(!ler("gh-token"))return;
+  if(rodando){denovo=true;return}
+  rodando=true;clearTimeout(timer);estado("Sincronizando…");
+  try{
+    let id=ler("gh-gist")||await acharGist(),remoto=null;
+    if(id){
+      const f=(await gh("gists/"+id)).files[ARQ];
+      if(!f)throw Error("arquivo não encontrado no gist");
+      const texto=f.truncated?await(await fetch(f.raw_url,{cache:"no-store"})).text():f.content;
+      remoto=JSON.parse(texto);
+      mesclar(remoto,!ler("gh-gist"));gravar();render();
+    }
+    const d={app:"meus-albuns",versao:1,albuns,apagados:meta.apagados||{}};
+    const texto=JSON.stringify(d);
+    if(!remoto||texto!==JSON.stringify(remoto)){
+      const corpo={files:{[ARQ]:{content:texto}}};
+      if(id)await gh("gists/"+id,"PATCH",corpo);
+      else id=(await gh("gists","POST",{...corpo,public:false,description:"Meus Álbuns (dados)"})).id;
+    }
+    por("gh-gist",id);estado("Sincronizado às "+new Date().toLocaleTimeString("pt-BR"));
+  }catch(e){
+    if(e.status===404)por("gh-gist","");
+    estado("⚠️ Não sincronizou: "+e.message+". Os dados continuam salvos neste aparelho.");toast("⚠️ Falha ao sincronizar (veja a aba Dados)");
+  }finally{rodando=false;if(denovo){denovo=false;agendar()}}
+}
+$("#conectar").onclick=()=>{const t=$("#token").value.trim();if(!t)return toast("Cole o token primeiro.");por("gh-token",t);por("gh-gist","");$("#token").value="";sincronizar()};
+$("#sync").onclick=()=>ler("gh-token")?sincronizar():toast("Conecte primeiro.");
+$("#sair").onclick=()=>{por("gh-token","");por("gh-gist","");estado("Desconectado. Os dados continuam neste aparelho.")};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)sincronizar()});
+
+/* ---------- início ---------- */
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.tab));render()});
+$("#novo").onclick=()=>editar(null);
+$("#lista").onclick=e=>{const b=e.target.closest("[data-id]");if(b)editar(albuns.find(a=>a.id===b.dataset.id))};
+for(const s of["#q","#ord","#filtro"])$(s).oninput=render;
+$("#periodo").onchange=estatisticas;
+carregar().then(()=>{render();estado(ler("gh-token")?"Conectado.":"Não conectado: os dados estão só neste aparelho.");sincronizar()});
+</script>
+</body>
+</html>
