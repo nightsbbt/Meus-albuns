@@ -45,6 +45,11 @@ dialog::backdrop{background:#0009}
 .res{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-top:6px}
 .res img{width:52px;height:52px;border-radius:5px;object-fit:cover;background:var(--line);flex:none}
 #toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;z-index:9;max-width:92vw}
+.item{position:relative;display:grid}
+.ouvi{position:absolute;top:6px;right:6px;padding:4px 9px;font-size:.8rem;box-shadow:0 1px 5px #0006}
+button.bar{width:100%;border:0;background:none;padding:2px 0;text-align:left}
+button.bar:hover span:first-child{text-decoration:underline}
+#toast button{margin-left:10px;padding:2px 10px}
 </style>
 </head>
 <body>
@@ -55,6 +60,7 @@ dialog::backdrop{background:#0009}
 <button data-tab="est">Estatísticas</button>
 <button data-tab="dad">Dados</button>
 <button class="p" id="novo">+ Álbum</button>
+<button id="nfila">+ Fila</button>
 </nav>
 </header>
 <main>
@@ -78,7 +84,7 @@ dialog::backdrop{background:#0009}
 <div class="card"><h2>Sincronizar entre aparelhos</h2><p class="mut">Cole um token do GitHub com permissão apenas “gist”. Faça isso uma vez em cada aparelho.</p><input id="token" type="password" autocomplete="off" placeholder="Token do GitHub" style="width:100%"><div class="row" style="margin-top:8px"><button class="p" id="conectar">Conectar</button><button id="sync">Sincronizar agora</button><button id="sair">Desconectar</button></div><p class="mut" id="estado"></p></div>
 <div class="card"><h2>Exportar</h2><p class="mut">JSON é o backup completo. CSV abre no Excel e no Google Planilhas.</p><div class="row"><button class="p" id="expj">Baixar JSON</button><button id="expc">Baixar CSV</button></div><p class="mut" id="bkp"></p></div>
 <div class="card"><h2>Importar</h2><p class="mut">JSON deste site ou CSV (inclusive o do RateYourMusic). Colunas aceitas: artista, album, ano, data, nota, generos.</p><input type="file" id="arq" accept=".json,.csv,.txt" style="max-width:100%"><p><label><input type="checkbox" id="subst"> Substituir tudo (em vez de juntar)</label></p></div>
-<div class="card"><h2>Adicionar em lote</h2><p class="mut">Um por linha: Artista - Álbum</p><textarea id="lote" rows="5" style="width:100%"></textarea><button id="addlote">Adicionar</button></div>
+<div class="card"><h2>Adicionar em lote</h2><p class="mut">Um por linha: Artista - Álbum</p><textarea id="lote" rows="5" style="width:100%"></textarea><div class="row"><button id="addlote">Adicionar como ouvidos</button><button id="filalote">Adicionar à fila</button></div></div>
 <div class="card"><h2>Completar metadados</h2><p class="mut">Procura os álbuns incompletos e preenche só os campos vazios, sem mexer no que você corrigiu. Só aceita resultado com artista e título iguais.</p><div class="row"><button id="completar">Completar agora</button><button id="parar">Parar</button></div><p class="mut" id="prog"></p></div>
 </div>
 </section>
@@ -111,6 +117,7 @@ dialog::backdrop{background:#0009}
 <div class="row wide"><button class="p">Salvar</button><button type="button" id="hoje">+ Escutei hoje</button><button type="button" id="apagar">Apagar</button></div>
 </form>
 </dialog>
+<dialog id="grupo"><div class="row" style="justify-content:space-between"><h2 id="gtit"></h2><button id="gfechar" aria-label="Fechar">✕</button></div><p class="mut" id="gconta"></p><div class="grid" id="glista"></div></dialog>
 <div id="toast"></div>
 
 <script>
@@ -168,7 +175,7 @@ function render(){
   const s=(x,y)=>String(x).localeCompare(String(y),"pt-BR");
   l.sort({rec:(a,b)=>s(ultima(b),ultima(a)),nota:(a,b)=>b.nota-a.nota,art:(a,b)=>s(a.artista,b.artista)||s(a.lancamento,b.lancamento),tit:(a,b)=>s(a.titulo,b.titulo),ano:(a,b)=>s(b.lancamento,a.lancamento),vez:(a,b)=>b.escutas.length-a.escutas.length}[o]);
   $("#conta").textContent=albuns.length?`${l.length} de ${albuns.length} álbuns`:"Nenhum álbum ainda. Toque em “+ Álbum” ou importe seus dados na aba Dados.";
-  $("#lista").innerHTML=l.map(a=>`<button class="alb" data-id="${esc(a.id)}">${capa(a)}<div class="t"><strong>${a.favorito?"♥ ":""}${esc(a.titulo)}</strong><div class="mut">${esc(a.artista)} · ${esc(a.lancamento.slice(0,4))}</div><div>${estrelas(a.nota)}</div><div class="mut">${a.escutas.length?a.escutas.length+"× · "+br(ultima(a)):"quero ouvir"}</div></div></button>`).join("");
+  $("#lista").innerHTML=l.map(a=>`<div class="item"><button class="alb" data-id="${esc(a.id)}">${capa(a)}<div class="t"><strong>${a.favorito?"♥ ":""}${esc(a.titulo)}</strong><div class="mut">${esc(a.artista)} · ${esc(a.lancamento.slice(0,4))}</div><div>${estrelas(a.nota)}</div><div class="mut">${a.escutas.length?a.escutas.length+"× · "+br(ultima(a)):"quero ouvir"}</div></div></button><button class="ouvi" data-ouvi="${esc(a.id)}" title="Registrar escuta de hoje">${a.escutas.includes(dia())?"✓ hoje":"+ hoje"}</button></div>`).join("");
   $("#bkp").textContent=meta.backup?"Último backup JSON: "+br(meta.backup):albuns.length?"Você ainda não fez backup.":"";
   if($("#est").classList.contains("on"))estatisticas();
 }
@@ -177,10 +184,20 @@ function render(){
 function conta(pares){const m=new Map();for(const[k,v]of pares)if(k!==""&&k!=null){const n=norm(k),e=m.get(n)||[k,0,0];e[1]+=v;e[2]++;m.set(n,e)}return[...m.values()]}
 const topo=(p,n=10)=>conta(p).sort((a,b)=>b[1]-a[1]).slice(0,n);
 const medias=(p,min=1)=>conta(p).filter(e=>e[2]>=min).map(e=>[e[0],e[1]/e[2]]).sort((a,b)=>b[1]-a[1]).slice(0,10);
-function barras(titulo,d,fmt=v=>+v.toFixed(1)){
+let grupos=[],base=[];
+function barras(titulo,d,quais,fmt=v=>+v.toFixed(1)){
   if(!d.length)return"";const max=Math.max(...d.map(x=>x[1]),1);
-  return`<div class="card"><h2>${titulo}</h2>${d.map(([k,v])=>`<div class="bar"><span title="${esc(k)}">${esc(k)}</span><span><i style="width:${v/max*100}%"></i></span><span>${fmt(v)}</span></div>`).join("")}</div>`;
+  return`<div class="card"><h2>${titulo}</h2>${d.map(([k,v])=>{const i=grupos.push({t:titulo+": "+k,f:quais(k)})-1;return`<button type="button" class="bar" data-g="${i}"><span title="${esc(k)}">${esc(k)}</span><span><i style="display:block;width:${v/max*100}%"></i></span><span>${fmt(v)}</span></button>`}).join("")}</div>`;
 }
+function abrirGrupo(i){
+  const g=grupos[i],l=base.filter(g.f).map(x=>x.a);
+  $("#gtit").textContent=g.t;$("#gconta").textContent=l.length+(l.length===1?" álbum":" álbuns");
+  $("#glista").innerHTML=l.map(a=>`<button class="alb" data-id="${esc(a.id)}">${capa(a)}<div class="t"><strong>${esc(a.titulo)}</strong><div class="mut">${esc(a.artista)}</div><div>${estrelas(a.nota)}</div></div></button>`).join("");
+  $("#grupo").showModal();
+}
+$("#stats").onclick=e=>{const b=e.target.closest("[data-g]");if(b)abrirGrupo(+b.dataset.g)};
+$("#gfechar").onclick=()=>$("#grupo").close();
+$("#glista").onclick=e=>{const b=e.target.closest("[data-id]");if(b){$("#grupo").close();editar(albuns.find(a=>a.id===b.dataset.id))}};
 const media=v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:0;
 const prox=d=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+1);return dia(x)};
 function sequencias(dias){
@@ -194,6 +211,7 @@ function estatisticas(){
   sel.innerHTML=`<option value="">Tudo</option>`+anos.map(a=>`<option>${esc(a)}</option>`).join("");sel.value=p;
   const L=albuns.map(a=>({a,e:a.escutas.filter(d=>!p||d.startsWith(p))})).filter(x=>x.e.length);
   if(!L.length){$("#stats").innerHTML="<p class='mut'>Registre ao menos uma escuta para ver as estatísticas.</p>";return}
+  grupos=[];base=L;
   const A=L.map(x=>x.a), E=L.flatMap(x=>x.e.map(d=>({a:x.a,d}))), D=E.filter(x=>x.d!=="?"), dias=[...new Set(D.map(x=>x.d))].sort();
   const min=E.reduce((s,x)=>s+x.a.minutos,0), N=A.filter(a=>a.nota), ano=a=>+a.lancamento.slice(0,4)||0, comAno=A.filter(ano), comDur=A.filter(a=>a.minutos);
   const uniq=v=>new Set(v.filter(Boolean).map(norm)).size;
@@ -219,6 +237,11 @@ function estatisticas(){
   const faixa=(v,cortes)=>cortes.find(c=>v<=c[0])[1];
   const g=(f)=>N.flatMap(a=>f(a).map(k=>[k,a.nota]));
 
+  const por1=f=>k=>x=>norm(f(x.a))===norm(k), porLista=f=>k=>x=>f(x.a).some(v=>norm(v)===norm(k));
+  const porData=f=>k=>x=>x.e.some(d=>d!=="?"&&f(d,k)), comNota=q=>k=>{const f=q(k);return x=>x.a.nota&&f(x)};
+  const idadeDe=(a,d)=>faixa(+d.slice(0,4)-ano(a),[[0,"1. Mesmo ano"],[5,"2. 1–5 anos"],[10,"3. 6–10 anos"],[25,"4. 11–25 anos"],[1e4,"5. 26+ anos"]]);
+  const durDe=a=>faixa(a.minutos,[[30,"1. até 30 min"],[45,"2. 30–45 min"],[60,"3. 45–60 min"],[80,"4. 60–80 min"],[1e9,"5. 80+ min"]]);
+
   const anoHeat=p||(anos[0]??""); let heat="";
   if(anoHeat){
     const m=new Map(conta(D.filter(x=>x.d.startsWith(anoHeat)).map(x=>[x.d,1])).map(e=>[norm(e[0]),e[1]]));
@@ -228,17 +251,17 @@ function estatisticas(){
   }
   $("#stats").innerHTML=`<div class="kpis">${k.map(([n,v])=>`<div class="card"><b>${v}</b><span class="mut">${n}</span></div>`).join("")}</div>${heat}<div class="cards">`+
   `<div class="card"><h2>Destaques</h2>${destaques.map(([n,v])=>`<p style="margin:5px 0"><span class="mut">${n}:</span> ${esc(v)}</p>`).join("")}</div>`+
-  barras("Escutas por mês",meses.slice(-24))+barras("Total acumulado",acum.slice(-24))+barras("Escutas por ano",cron(topo(D.map(x=>[x.d.slice(0,4),1]),99)))+
-  barras("Meses do ano",nomesMes)+barras("Dias da semana",semana)+
-  barras("Artistas mais escutados",topo(E.map(x=>[x.a.artista,1]),15))+barras("Artistas com mais álbuns",topo(A.map(a=>[a.artista,1])))+barras("Horas por artista",topo(E.map(x=>[x.a.artista,x.a.minutos/60])).filter(x=>x[1]))+
-  barras("Álbuns mais escutados",topo(E.map(x=>[nome(x.a),1])))+
-  barras("Gêneros (escutas)",topo(E.flatMap(x=>x.a.generos.map(g=>[g,1])),15))+barras("Países",topo(A.map(a=>[a.pais,1])))+barras("Gravadoras",topo(A.map(a=>[a.gravadora,1])))+
-  barras("Década de lançamento",cron(topo(A.map(a=>[dec(a),1]),30)))+barras("Ano de lançamento (top 15)",topo(A.map(a=>[ano(a)||"",1]),15))+
-  barras("Idade do álbum ao ouvir",cron(topo(D.filter(x=>ano(x.a)).map(x=>[faixa(+x.d.slice(0,4)-ano(x.a),[[0,"1. Mesmo ano"],[5,"2. 1–5 anos"],[10,"3. 6–10 anos"],[25,"4. 11–25 anos"],[1e4,"5. 26+ anos"]]),1]),9)))+
-  barras("Distribuição de notas",[.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n=>[n+"★",A.filter(a=>a.nota===n).length]))+
-  barras("Nota média por artista (2+ álbuns)",medias(g(a=>[a.artista]),2))+barras("Nota média por gênero (2+)",medias(g(a=>a.generos),2))+barras("Nota média por década",cron(medias(g(a=>[dec(a)]))))+barras("Nota média por país (2+)",medias(g(a=>[a.pais]),2))+
-  barras("Duração dos álbuns",cron(topo(comDur.map(a=>[faixa(a.minutos,[[30,"1. até 30 min"],[45,"2. 30–45 min"],[60,"3. 45–60 min"],[80,"4. 60–80 min"],[1e9,"5. 80+ min"]]),1]),9)))+
-  barras("Tipo",topo(A.map(a=>[a.tipo,1])))+barras("Onde/como ouviu",topo(A.map(a=>[a.formato,1])))+barras("Tags",topo(A.flatMap(a=>a.tags.map(t=>[t,1])),15))+`</div>`;
+  barras("Escutas por mês",meses.slice(-24),porData((d,k)=>d.slice(0,7)===k))+barras("Total acumulado",acum.slice(-24),porData((d,k)=>d.slice(0,7)<=k))+barras("Escutas por ano",cron(topo(D.map(x=>[x.d.slice(0,4),1]),99)),porData((d,k)=>d.slice(0,4)===k))+
+  barras("Meses do ano",nomesMes,porData((d,k)=>+d.slice(5,7)===nomesMes.findIndex(x=>x[0]===k)+1))+barras("Dias da semana",semana,porData((d,k)=>new Date(d+"T12:00").getDay()===semana.findIndex(x=>x[0]===k)))+
+  barras("Artistas mais escutados",topo(E.map(x=>[x.a.artista,1]),15),por1(a=>a.artista))+barras("Artistas com mais álbuns",topo(A.map(a=>[a.artista,1])),por1(a=>a.artista))+barras("Horas por artista",topo(E.map(x=>[x.a.artista,x.a.minutos/60])).filter(x=>x[1]),por1(a=>a.artista))+
+  barras("Álbuns mais escutados",topo(E.map(x=>[nome(x.a),1])),por1(nome))+
+  barras("Gêneros (escutas)",topo(E.flatMap(x=>x.a.generos.map(g=>[g,1])),15),porLista(a=>a.generos))+barras("Países",topo(A.map(a=>[a.pais,1])),por1(a=>a.pais))+barras("Gravadoras",topo(A.map(a=>[a.gravadora,1])),por1(a=>a.gravadora))+
+  barras("Década de lançamento",cron(topo(A.map(a=>[dec(a),1]),30)),por1(dec))+barras("Ano de lançamento (top 15)",topo(A.map(a=>[ano(a)||"",1]),15),por1(ano))+
+  barras("Idade do álbum ao ouvir",cron(topo(D.filter(x=>ano(x.a)).map(x=>[idadeDe(x.a,x.d),1]),9)),k=>x=>ano(x.a)&&x.e.some(d=>d!=="?"&&idadeDe(x.a,d)===k))+
+  barras("Distribuição de notas",[.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n=>[n+"★",A.filter(a=>a.nota===n).length]),k=>x=>x.a.nota===parseFloat(k))+
+  barras("Nota média por artista (2+ álbuns)",medias(g(a=>[a.artista]),2),comNota(por1(a=>a.artista)))+barras("Nota média por gênero (2+)",medias(g(a=>a.generos),2),comNota(porLista(a=>a.generos)))+barras("Nota média por década",cron(medias(g(a=>[dec(a)]))),comNota(por1(dec)))+barras("Nota média por país (2+)",medias(g(a=>[a.pais]),2),comNota(por1(a=>a.pais)))+
+  barras("Duração dos álbuns",cron(topo(comDur.map(a=>[durDe(a),1]),9)),k=>x=>x.a.minutos&&durDe(x.a)===k)+
+  barras("Tipo",topo(A.map(a=>[a.tipo,1])),por1(a=>a.tipo))+barras("Onde/como ouviu",topo(A.map(a=>[a.formato,1])),por1(a=>a.formato))+barras("Tags",topo(A.flatMap(a=>a.tags.map(t=>[t,1])),15),porLista(a=>a.tags))+`</div>`;
 }
 
 /* ---------- metadados: iTunes + MusicBrainz ---------- */
@@ -312,11 +335,11 @@ function preencher(a,campos){
 }
 const CAMPOS="titulo artista lancamento tipo generos pais gravadora minutos capa faixas nota formato favfaixa tags escutas notas favorito".split(" ");
 let sessao=0;
-function editar(a){
+function editar(a,fila){
   sessao++;atual=a;$("#f").reset();$("#result").innerHTML="";
-  $("#dtit").textContent=a?"Editar álbum":"Novo álbum";
+  $("#dtit").textContent=a?"Editar álbum":fila?"Adicionar à fila":"Novo álbum";
   $("#busca").value=a?`${a.artista} ${a.titulo}`:"";
-  preencher(a||{escutas:[dia()]},a?CAMPOS:["escutas"]);
+  preencher(a||{escutas:fila?[]:[dia()]},a?CAMPOS:["escutas"]);
   $("#apagar").hidden=!a;$("#dlg").showModal();
 }
 async function procurar(){
@@ -423,12 +446,14 @@ $("#arq").onchange=async e=>{
   }catch(x){toast("Erro ao importar: "+x.message)}
   finally{e.target.value=""}
 };
-$("#addlote").onclick=()=>{
+function addLote(fila){
   const linhas=$("#lote").value.split("\n").filter(l=>l.trim()),ruins=[],ok=[];
-  for(const l of linhas){const m=l.match(/^(.+?)\s+[-–—]\s+(.+)$/);m?ok.push({artista:m[1],titulo:m[2].trim(),escutas:["?"]}):ruins.push(l)}
+  for(const l of linhas){const m=l.match(/^(.+?)\s+[-–—]\s+(.+)$/);m?ok.push({artista:m[1],titulo:m[2].trim(),escutas:fila?[]:["?"]}):ruins.push(l)}
   const[a,u]=juntar(ok);$("#lote").value=ruins.join("\n");tudo();
   toast(`${a} adicionados, ${u} já existiam.`+(ruins.length?" Linhas sem “ - ” ficaram na caixa.":""));
-};
+}
+$("#addlote").onclick=()=>addLote(false);
+$("#filalote").onclick=()=>addLote(true);
 let parar=false;
 $("#parar").onclick=()=>parar=true;
 $("#completar").onclick=async e=>{
@@ -507,7 +532,17 @@ document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.tab));render()});
 $("#novo").onclick=()=>editar(null);
-$("#lista").onclick=e=>{const b=e.target.closest("[data-id]");if(b)editar(albuns.find(a=>a.id===b.dataset.id))};
+$("#nfila").onclick=()=>editar(null,true);
+function ouviHoje(id){
+  const a=albuns.find(x=>x.id===id);if(!a)return;
+  if(a.escutas.includes(dia())&&!confirm("Já há uma escuta hoje. Registrar mais uma?"))return;
+  const antes=a.mod;a.escutas.push(dia());a.mod=Date.now();tudo();
+  toast("Escuta de “"+a.titulo+"” registrada.");
+  const b=document.createElement("button");b.textContent="Desfazer";
+  b.onclick=()=>{const x=albuns.find(y=>y.id===id);if(!x)return;const i=x.escutas.lastIndexOf(dia());if(i>=0)x.escutas.splice(i,1);x.mod=Date.now();tudo();toast("Desfeito.")};
+  $("#toast").append(b);
+}
+$("#lista").onclick=e=>{const o=e.target.closest("[data-ouvi]");if(o)return ouviHoje(o.dataset.ouvi);const b=e.target.closest("[data-id]");if(b)editar(albuns.find(a=>a.id===b.dataset.id))};
 for(const s of["#q","#ord","#filtro"])$(s).oninput=render;
 $("#periodo").onchange=estatisticas;
 carregar().then(()=>{render();estado(ler("gh-token")?"Conectado.":"Não conectado: os dados estão só neste aparelho.");sincronizar()});
